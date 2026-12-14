@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Daily &amp; Weekly Personal Planner</title>
+  <title>Calm Daylight — Personal Daily &amp; Weekly Planner</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -13,308 +13,376 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="planner-app">
-    <!-- TOP SECTION NAVIGATION BAR -->
-    <header class="top-nav">
+  <div class="planner-app" id="plannerApp">
+    <!-- =====================================================================
+         TOP NAVIGATION BAR (BRAND + SECTION TABS + UTILITIES)
+         ===================================================================== -->
+    <header class="top-nav" aria-label="Primary navigation">
       <div class="top-nav__brand">
         <span class="top-nav__logo-dot" aria-hidden="true"></span>
-        <span class="top-nav__title">Personal Planner</span>
+        <span class="top-nav__title">Calm Daylight</span>
       </div>
 
-      <nav class="section-tabs" id="sectionTabs" role="tablist" aria-label="Planner sections">
-        <button class="section-tab is-active" id="tabDaily" type="button" role="tab" aria-selected="true" aria-controls="viewDaily" data-section="daily">
-          <span>Daily</span>
+      <nav class="section-tabs" role="tablist" aria-label="Planner views">
+        <button
+          class="section-tab is-active"
+          id="tabDaily"
+          data-section="daily"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="viewDaily"
+        >
+          Daily
         </button>
-        <button class="section-tab" id="tabCalendar" type="button" role="tab" aria-selected="false" aria-controls="viewCalendar" data-section="calendar">
-          <span>Calendar</span>
+        <button
+          class="section-tab"
+          id="tabCalendar"
+          data-section="calendar"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="viewCalendar"
+        >
+          Calendar
         </button>
-        <button class="section-tab" id="tabCharts" type="button" role="tab" aria-selected="false" aria-controls="viewCharts" data-section="charts">
-          <span>Charts</span>
+        <button
+          class="section-tab"
+          id="tabCharts"
+          data-section="charts"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="viewCharts"
+        >
+          Charts
         </button>
       </nav>
 
       <div class="top-nav__utilities">
-        <button class="icon-btn" id="dirToggleBtn" type="button" aria-label="Toggle LTR/RTL layout direction" title="Toggle LTR / RTL">
-          <span class="tabular-nums" style="font-size: 0.75rem; font-weight: 700;">RTL</span>
+        <button
+          class="icon-btn"
+          id="dirToggleBtn"
+          type="button"
+          aria-label="Toggle text direction"
+          title="Switch LTR / RTL"
+        >
+          <span>RTL</span>
         </button>
-        <button class="icon-btn" id="openTaskModalBtn" type="button" aria-label="Add new habit or day item" title="Add new habit or day item">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
+        <button
+          class="btn btn--primary"
+          id="openTaskModalBtn"
+          type="button"
+        >
+          + Add Item
         </button>
       </div>
     </header>
 
     <!-- =====================================================================
-         VIEW 1: DAILY WORKSPACE
+         VIEW 1: DAILY PLANNER DASHBOARD
          ===================================================================== -->
-    <main class="view-panel is-active" id="viewDaily" role="tabpanel" aria-labelledby="tabDaily">
-      <!-- DAY HEADER & SUMMARY METRICS (NO IMAGE) -->
-      <section class="day-header" aria-label="Daily summary">
+    <main class="view-panel" id="viewDaily" role="tabpanel" aria-labelledby="tabDaily">
+      <!-- Day Header & Daily Progress Summary -->
+      <section class="day-header" aria-label="Selected day summary">
         <div class="day-header__info">
           <div class="day-header__eyebrow">
             <span id="dailyDateLabel">December 12, 2026</span>
-            <span aria-hidden="true">•</span>
+            <span>•</span>
             <span id="dailyWeekLabel">Week 50</span>
           </div>
           <h1 class="day-header__title" id="dailyDayName">Saturday</h1>
-          <p class="day-header__focus" id="dailyFocusText">Today's focus: Wrap up design system polish, take an evening walk, and read calmly before sleep.</p>
+          <p class="day-header__focus" id="dailyHabitsNotice">
+            You have 0 daily habits to do today — only for this day.
+          </p>
           <div class="day-header__actions">
-            <button class="icon-btn" id="prevDayBtn" type="button" aria-label="Previous day">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="m15 18-6-6 6-6" />
-              </svg>
-            </button>
+            <button class="btn btn--secondary" id="prevDayBtn" type="button">Previous Day</button>
             <button class="btn btn--secondary" id="jumpTodayBtn" type="button">Today</button>
-            <button class="icon-btn" id="nextDayBtn" type="button" aria-label="Next day">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="m9 18 6-6-6-6" />
-              </svg>
-            </button>
-            <button class="btn btn--primary" id="heroAddTaskBtn" type="button">Add Habit</button>
+            <button class="btn btn--secondary" id="nextDayBtn" type="button">Next Day</button>
+            <button class="btn--primary btn" id="heroAddTaskBtn" type="button">+ New Item</button>
           </div>
         </div>
 
-        <div class="day-header__metrics" style="--day-progress: 80%;">
+        <div class="day-header__metrics">
           <div class="day-metric__top">
-            <span class="day-metric__value" id="overallPercent">80%</span>
-            <span class="day-metric__label">Overall progress today</span>
+            <span class="day-metric__value tabular-nums" id="overallPercent">0%</span>
+            <span class="day-metric__label">Daily completion</span>
           </div>
-          <div class="progress-track" role="progressbar" aria-valuenow="80" aria-valuemin="0" aria-valuemax="100" aria-label="Daily progress percentage">
+          <div
+            class="progress-track"
+            role="progressbar"
+            aria-label="Overall daily completion"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+          >
             <div class="progress-fill" id="overallProgressFill"></div>
           </div>
-          <p class="day-header__focus" id="dailyHabitsNotice">You have 3 daily habits to do today — strictly for this day.</p>
           <div class="day-metric__stats">
             <div class="stat-pill">
-              <span class="stat-pill__num" id="completedCount">8</span>
+              <span class="stat-pill__num tabular-nums" id="completedCount">0</span>
               <span class="stat-pill__label">Completed</span>
             </div>
             <div class="stat-pill">
-              <span class="stat-pill__num" id="activeHabitsCount">3</span>
-              <span class="stat-pill__label">Daily habits</span>
+              <span class="stat-pill__num tabular-nums" id="activeHabitsCount">0</span>
+              <span class="stat-pill__label">Today's Habits</span>
             </div>
             <div class="stat-pill">
-              <span class="stat-pill__num" id="remainingCount">2</span>
+              <span class="stat-pill__num tabular-nums" id="remainingCount">0</span>
               <span class="stat-pill__label">Remaining</span>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- CATEGORY FILTER PILLS & ADD CATEGORY -->
-      <div class="categories-toolbar">
-        <div class="category-tabs" id="categoryTabs" role="tablist" aria-label="Habit category filters"></div>
-        <button class="btn btn--secondary" id="openCategoryModalBtn" type="button">+ Add Category</button>
-      </div>
-
-      <!-- WEEKLY STRIP & PROGRESS RINGS -->
-      <section class="week-section" aria-label="Weekly selector">
-        <button class="icon-btn" id="prevWeekBtn" type="button" aria-label="Previous week">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m15 18-6-6 6-6" />
-          </svg>
+      <!-- Weekly Strip with Progress Rings -->
+      <section class="week-section" aria-label="Weekly overview">
+        <button
+          class="icon-btn"
+          id="prevWeekBtn"
+          type="button"
+          aria-label="Previous week"
+          title="Previous week"
+        >
+          ‹
         </button>
-
-        <div class="week-strip" id="weekStrip" role="list"></div>
-
-        <button class="icon-btn" id="nextWeekBtn" type="button" aria-label="Next week">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m9 18 6-6-6-6" />
-          </svg>
+        <div class="week-strip" id="weekStrip" role="list" aria-label="Days of the week"></div>
+        <button
+          class="icon-btn"
+          id="nextWeekBtn"
+          type="button"
+          aria-label="Next week"
+          title="Next week"
+        >
+          ›
         </button>
       </section>
 
-      <!-- MAIN DASHBOARD GRID & CATEGORY CARDS -->
-      <section class="categories-grid" id="categoriesGrid" aria-label="Habit categories" aria-live="polite"></section>
+      <!-- Category Filter Tabs & Category Management -->
+      <section class="categories-toolbar" aria-label="Category filters">
+        <div class="category-tabs" id="categoryTabs" role="tablist" aria-label="Filter by category"></div>
+        <button class="btn btn--secondary" id="openCategoryModalBtn" type="button">+ Add Category</button>
+      </section>
 
-      <div class="empty-state" id="categoriesEmptyState" hidden>
-        <h2 class="empty-state__title">No habit categories yet</h2>
-        <p class="empty-state__desc">Add a category such as Work, Fitness, or Self-care to track habits.</p>
+      <!-- Main Category Cards Grid -->
+      <section class="categories-grid" id="categoriesGrid" aria-label="Categories"></section>
+
+      <!-- Empty State When No Categories Exist -->
+      <section class="empty-state" id="categoriesEmptyState" hidden>
+        <h2 class="empty-state__title">No categories yet</h2>
+        <p class="empty-state__desc">Create a category to organize your recurring habits and daily items.</p>
         <button class="btn btn--primary" id="emptyAddCategoryBtn" type="button">+ Add Category</button>
-      </div>
+      </section>
 
-      <!-- LOWER SECTION — SCHEDULE, HABIT TRACKER & UPCOMING REMINDERS -->
+      <!-- Lower Section: Schedule Slots, Habit Tracker & Reminders -->
       <section class="lower-grid" aria-label="Schedule, habits, and reminders">
+        <!-- Schedule Time Slots -->
         <article class="panel-card">
           <div class="panel-card__header">
             <h2 class="panel-card__title">Schedule</h2>
-            <div style="display: inline-flex; align-items: center; gap: var(--space-2);">
-              <span class="panel-card__subtitle" id="scheduleCountLabel">4 time blocks</span>
+            <div class="calendar-detail__quick-actions">
+              <span class="panel-card__subtitle" id="scheduleCountLabel">0 time blocks</span>
               <button class="btn btn--secondary" id="openScheduleModalBtn" type="button">+ Schedule Habit</button>
             </div>
           </div>
           <div class="schedule-list" id="scheduleList"></div>
         </article>
 
+        <!-- Daily Habits Checklist -->
         <article class="panel-card">
           <div class="panel-card__header">
-            <h2 class="panel-card__title">Habit Tracker</h2>
-            <span class="panel-card__subtitle" id="habitSummaryLabel">2 of 3 done</span>
+            <h2 class="panel-card__title">Habits</h2>
+            <span class="panel-card__subtitle" id="habitSummaryLabel">0 of 0 done</span>
           </div>
           <ul class="habit-list" id="dailyHabitList"></ul>
         </article>
 
+        <!-- Upcoming Reminders -->
         <article class="panel-card">
           <div class="panel-card__header">
-            <h2 class="panel-card__title">Upcoming Reminders</h2>
-            <div style="display: inline-flex; align-items: center; gap: var(--space-2);">
+            <h2 class="panel-card__title">Reminders</h2>
+            <div class="calendar-detail__quick-actions">
               <span class="panel-card__subtitle" id="reminderDateLabel">This week</span>
-              <button class="btn btn--secondary" id="openReminderModalBtn" type="button">+ Add</button>
+              <button class="btn btn--secondary" id="openReminderModalBtn" type="button">+ Reminder</button>
             </div>
           </div>
-          <ul class="reminder-list" id="reminderList" aria-live="polite"></ul>
+          <ul class="reminder-list" id="reminderList"></ul>
         </article>
       </section>
     </main>
 
     <!-- =====================================================================
-         VIEW 2: MONTHLY CALENDAR TAB (UNCHANGED)
+         VIEW 2: CALENDAR VIEW
          ===================================================================== -->
     <section class="view-panel" id="viewCalendar" role="tabpanel" aria-labelledby="tabCalendar" hidden>
       <div class="calendar-layout">
-        <article class="panel-card calendar-card">
+        <article class="panel-card">
           <div class="calendar-toolbar">
             <div class="calendar-toolbar__title-group">
               <h1 class="calendar-month-title" id="calendarMonthTitle">December 2026</h1>
-              <span class="calendar-month-subtitle">Monthly overview</span>
+              <span class="calendar-month-subtitle">Click any day to inspect tasks, reminders, and habits</span>
             </div>
             <div class="calendar-toolbar__controls">
-              <button class="icon-btn" id="prevMonthBtn" type="button" aria-label="Previous month">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="m15 18-6-6 6-6" />
-                </svg>
-              </button>
-              <button class="btn btn--secondary" id="thisMonthBtn" type="button">This month</button>
-              <button class="icon-btn" id="nextMonthBtn" type="button" aria-label="Next month">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="m9 18 6-6-6-6" />
-                </svg>
-              </button>
+              <button class="icon-btn" id="prevMonthBtn" type="button" aria-label="Previous month">‹</button>
+              <button class="btn btn--secondary" id="thisMonthBtn" type="button">Today</button>
+              <button class="icon-btn" id="nextMonthBtn" type="button" aria-label="Next month">›</button>
             </div>
           </div>
 
-          <div class="calendar-weekdays" role="row">
-            <div class="calendar-weekday" role="columnheader">Mon</div>
-            <div class="calendar-weekday" role="columnheader">Tue</div>
-            <div class="calendar-weekday" role="columnheader">Wed</div>
-            <div class="calendar-weekday" role="columnheader">Thu</div>
-            <div class="calendar-weekday" role="columnheader">Fri</div>
-            <div class="calendar-weekday" role="columnheader">Sat</div>
-            <div class="calendar-weekday" role="columnheader">Sun</div>
+          <div class="calendar-weekdays" aria-hidden="true">
+            <div class="calendar-weekday">Mon</div>
+            <div class="calendar-weekday">Tue</div>
+            <div class="calendar-weekday">Wed</div>
+            <div class="calendar-weekday">Thu</div>
+            <div class="calendar-weekday">Fri</div>
+            <div class="calendar-weekday">Sat</div>
+            <div class="calendar-weekday">Sun</div>
           </div>
 
-          <div class="calendar-grid" id="calendarGrid" role="grid" aria-label="Monthly calendar grid"></div>
+          <div class="calendar-grid" id="calendarGrid" role="grid" aria-label="Monthly calendar"></div>
         </article>
 
-        <!-- Selected Date Detail / Agenda Drawer-Card -->
-        <aside class="panel-card calendar-detail" id="calendarDetailPanel" aria-label="Selected date details">
+        <aside class="panel-card" aria-label="Selected date details">
           <div class="panel-card__header">
             <div>
-              <span class="calendar-detail__eyebrow">Selected date</span>
-              <h2 class="panel-card__title" id="selectedDateHeading">Saturday, Dec 12, 2026</h2>
+              <span class="calendar-detail__eyebrow">Selected Date</span>
+              <h2 class="panel-card__title" id="selectedDateHeading">Sat, Dec 12, 2026</h2>
             </div>
-            <div class="calendar-detail__quick-actions">
-              <button class="btn btn--secondary" id="calAddReminderBtn" type="button">+ Reminder</button>
-              <button class="btn btn--primary" id="calAddTaskBtn" type="button">+ Task</button>
-            </div>
+          </div>
+
+          <div class="calendar-detail__quick-actions">
+            <button class="btn btn--primary" id="calAddTaskBtn" type="button">+ Add Task</button>
+            <button class="btn btn--secondary" id="calAddReminderBtn" type="button">+ Add Reminder</button>
+            <button class="btn btn--secondary" id="openDateInDailyBtn" type="button">Open in Daily</button>
           </div>
 
           <div class="calendar-detail__section">
-            <h3 class="calendar-detail__subheading">Tasks &amp; Schedule</h3>
+            <h3 class="calendar-detail__subheading">Tasks</h3>
             <ul class="calendar-detail__list" id="calDateItemsList"></ul>
           </div>
 
           <div class="calendar-detail__section">
-            <h3 class="calendar-detail__subheading">Reminders on this date</h3>
+            <h3 class="calendar-detail__subheading">Reminders</h3>
             <ul class="calendar-detail__list" id="calDateRemindersList"></ul>
           </div>
 
           <div class="calendar-detail__section">
-            <h3 class="calendar-detail__subheading">Habits on this date</h3>
+            <h3 class="calendar-detail__subheading">Habits</h3>
             <ul class="calendar-detail__list" id="calDateHabitsList"></ul>
-          </div>
-
-          <div class="calendar-detail__footer">
-            <button class="btn btn--secondary" id="openDateInDailyBtn" type="button" style="inline-size: 100%;">Open in Daily view</button>
           </div>
         </aside>
       </div>
     </section>
 
     <!-- =====================================================================
-         VIEW 3: PER-HABIT MINIMALIST CHARTS TAB
+         VIEW 3: HABIT CHARTS VIEW
          ===================================================================== -->
     <section class="view-panel" id="viewCharts" role="tabpanel" aria-labelledby="tabCharts" hidden>
-      <div class="panel-card charts-toolbar-card">
+      <div class="panel-card">
         <div class="charts-toolbar">
           <div>
-            <h1 class="charts-title">Habit Trends</h1>
-            <p class="charts-subtitle">Select ongoing habits to inspect completion checkmarks and changes over time</p>
+            <h1 class="charts-title">Habit Progress</h1>
+            <p class="charts-subtitle">Completion trends and streaks over your chosen window</p>
           </div>
 
           <div class="charts-toolbar__actions">
-            <div class="range-switcher" role="group" aria-label="Time window">
-              <button class="range-btn" type="button" data-range="7">7D</button>
-              <button class="range-btn is-active" type="button" data-range="14" aria-pressed="true">14D</button>
-              <button class="range-btn" type="button" data-range="30">30D</button>
-              <button class="range-btn" type="button" data-range="90">90D</button>
-            </div>
-
-            <select class="select charts-sort-select" id="habitChartSelect" aria-label="Select habit to show chart">
+            <select class="select charts-sort-select" id="habitChartSelect" aria-label="Select habit">
               <option value="all">All ongoing habits</option>
             </select>
 
-            <select class="select charts-sort-select" id="habitSortSelect" aria-label="Filter or sort habits">
-              <option value="default">All habits</option>
-              <option value="streak">Active streaks (high to low)</option>
+            <div class="range-switcher" role="group" aria-label="Time range">
+              <button class="range-btn" data-range="7" type="button" aria-pressed="false">7D</button>
+              <button class="range-btn is-active" data-range="14" type="button" aria-pressed="true">14D</button>
+              <button class="range-btn" data-range="30" type="button" aria-pressed="false">30D</button>
+              <button class="range-btn" data-range="90" type="button" aria-pressed="false">90D</button>
+            </div>
+
+            <select class="select charts-sort-select" id="habitSortSelect" aria-label="Sort habits">
+              <option value="default">Default order</option>
+              <option value="streak">Highest streak</option>
               <option value="rate">Highest consistency</option>
             </select>
-
-            <button class="btn btn--primary" id="openHabitModalBtn" type="button">+ New Habit</button>
           </div>
         </div>
       </div>
 
-      <div class="charts-list" id="habitChartsContainer" aria-live="polite"></div>
-
-      <!-- Hover / Tap Tooltip -->
-      <div class="chart-tooltip" id="chartTooltip" role="tooltip" hidden></div>
+      <div class="charts-list" id="habitChartsContainer"></div>
     </section>
   </div>
 
   <!-- =====================================================================
-       MODAL 1: ADD / EDIT HABIT OR DAY-ONLY ITEM
+       MODAL: ADD / EDIT ITEM (HABIT OR DAY-ONLY TASK)
        ===================================================================== -->
-  <div class="modal-backdrop" id="taskModal" hidden role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-    <div class="modal-dialog">
+  <div class="modal-backdrop" id="taskModal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
       <div class="panel-card__header">
-        <h2 class="panel-card__title" id="modalTitle">Add Habit</h2>
+        <h2 class="panel-card__title" id="modalTitle">Add Item</h2>
         <button class="icon-btn" id="closeTaskModalBtn" type="button" aria-label="Close modal">×</button>
       </div>
-      <form id="taskForm" style="display: flex; flex-direction: column; gap: var(--space-4);">
+
+      <form id="taskForm" class="view-panel" style="gap: var(--space-4);">
         <div class="field">
           <label class="field__label" for="taskTitleInput">Title</label>
-          <input class="input" id="taskTitleInput" type="text" placeholder="e.g., Read 20 pages or Evening mobility" required />
+          <input class="input" id="taskTitleInput" type="text" required placeholder="e.g. Read 15 pages" />
         </div>
+
         <div class="field">
-          <label class="field__label" for="taskDateInput">Date</label>
-          <input class="input tabular-nums" id="taskDateInput" type="date" required />
-        </div>
-        <div class="field">
-          <label class="field__label" for="taskCategorySelect">Category</label>
-          <select class="select" id="taskCategorySelect"></select>
-        </div>
-        <div class="field">
-          <label class="field__label" for="taskScopeSelect">Tracking mode</label>
+          <label class="field__label" for="taskScopeSelect">Type</label>
           <select class="select" id="taskScopeSelect">
-            <option value="habit">Ongoing Habit (tracked in charts)</option>
-            <option value="day-only">Only for this day (not an ongoing habit)</option>
+            <option value="habit">Recurring Habit</option>
+            <option value="day-only">This Day Only (Task)</option>
           </select>
         </div>
-        <div class="field">
-          <label class="field__label" for="taskNotesInput">Notes (optional)</label>
-          <textarea class="textarea" id="taskNotesInput" placeholder="Optional..."></textarea>
+
+        <div class="field" id="taskTrackingTypeField">
+          <label class="field__label" for="taskTrackingTypeSelect">Tracking Style</label>
+          <select class="select" id="taskTrackingTypeSelect">
+            <option value="binary">Yes / No (Checkmark)</option>
+            <option value="numeric">Numeric Counter (- / +)</option>
+          </select>
         </div>
+
+        <div class="field" id="taskTargetField" hidden>
+          <label class="field__label" for="taskTargetInput">Target Value</label>
+          <input class="input" id="taskTargetInput" type="number" min="1" value="10" />
+        </div>
+
+        <div class="field" id="taskUnitField" hidden>
+          <label class="field__label" for="taskUnitInput">Unit</label>
+          <input class="input" id="taskUnitInput" type="text" placeholder="e.g. pages, glasses, min" />
+        </div>
+
+        <div class="field" id="taskCategoryField">
+          <label class="field__label" for="taskCategorySelect">Category (Habits)</label>
+          <select class="select" id="taskCategorySelect"></select>
+        </div>
+
+        <div class="field" id="habitDaysField" aria-label="Days of week for habit">
+          <div class="habit-days-header">
+            <span class="field__label">Days of Week</span>
+            <span class="field__hint" id="habitDaysHint">All days if none selected</span>
+          </div>
+          <div class="day-selector-group" id="habitDaysGroup" role="group" aria-label="Select days of week">
+            <button class="day-pill-btn" type="button" data-day="6" aria-pressed="false">Sat</button>
+            <button class="day-pill-btn" type="button" data-day="0" aria-pressed="false">Sun</button>
+            <button class="day-pill-btn" type="button" data-day="1" aria-pressed="false">Mon</button>
+            <button class="day-pill-btn" type="button" data-day="2" aria-pressed="false">Tue</button>
+            <button class="day-pill-btn" type="button" data-day="3" aria-pressed="false">Wed</button>
+            <button class="day-pill-btn" type="button" data-day="4" aria-pressed="false">Thu</button>
+            <button class="day-pill-btn" type="button" data-day="5" aria-pressed="false">Fri</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="taskDateInput">Date</label>
+          <input class="input" id="taskDateInput" type="date" required />
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="taskNotesInput">Notes / Meta</label>
+          <input class="input" id="taskNotesInput" type="text" placeholder="Optional details" />
+        </div>
+
         <div class="modal-dialog__footer">
           <button class="btn btn--secondary" id="cancelTaskBtn" type="button">Cancel</button>
           <button class="btn btn--primary" type="submit">Save</button>
@@ -324,95 +392,107 @@
   </div>
 
   <!-- =====================================================================
-       MODAL 2: ADD RECURRING HABIT
+       MODAL: ADD RECURRING HABIT (BINARY OR NUMERIC)
        ===================================================================== -->
-  <div class="modal-backdrop" id="habitModal" hidden role="dialog" aria-modal="true" aria-labelledby="habitModalTitle">
-    <div class="modal-dialog">
+  <div class="modal-backdrop" id="habitModal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="habitModalTitle">
       <div class="panel-card__header">
-        <h2 class="panel-card__title" id="habitModalTitle">Add Recurring Habit</h2>
+        <h2 class="panel-card__title" id="habitModalTitle">Add Habit</h2>
         <button class="icon-btn" id="closeHabitModalBtn" type="button" aria-label="Close habit modal">×</button>
       </div>
-      <form id="habitForm" style="display: flex; flex-direction: column; gap: var(--space-4);">
+
+      <form id="habitForm" class="view-panel" style="gap: var(--space-4);">
         <div class="field">
-          <label class="field__label" for="habitNameInput">Habit name</label>
-          <input class="input" id="habitNameInput" type="text" placeholder="e.g., Evening mobility or Pages read" required />
+          <label class="field__label" for="habitNameInput">Habit Name</label>
+          <input class="input" id="habitNameInput" type="text" required placeholder="e.g. Evening stretch" />
         </div>
+
         <div class="field">
-          <label class="field__label" for="habitTypeSelect">Tracking mode</label>
+          <label class="field__label" for="habitTypeSelect">Tracking Type</label>
           <select class="select" id="habitTypeSelect">
-            <option value="binary">Daily check-in (Done / Missed)</option>
-            <option value="numeric">Numeric target (e.g., pages, minutes, glasses)</option>
+            <option value="binary">Yes / No (Checkmark)</option>
+            <option value="numeric">Numeric Target</option>
           </select>
         </div>
+
         <div class="field" id="habitTargetField" hidden>
-          <label class="field__label" for="habitTargetInput">Daily target value</label>
-          <input class="input tabular-nums" id="habitTargetInput" type="number" min="1" step="1" placeholder="e.g., 20" />
+          <label class="field__label" for="habitTargetInput">Daily Target</label>
+          <input class="input" id="habitTargetInput" type="number" min="1" value="10" />
         </div>
+
         <div class="field" id="habitUnitField" hidden>
-          <label class="field__label" for="habitUnitInput">Unit label</label>
-          <input class="input" id="habitUnitInput" type="text" placeholder="e.g., pages, min, glasses" />
+          <label class="field__label" for="habitUnitInput">Unit</label>
+          <input class="input" id="habitUnitInput" type="text" placeholder="e.g. pages, glasses, min" />
         </div>
+
         <div class="modal-dialog__footer">
           <button class="btn btn--secondary" id="cancelHabitBtn" type="button">Cancel</button>
-          <button class="btn btn--primary" type="submit">Create Habit</button>
+          <button class="btn btn--primary" type="submit">Add Habit</button>
         </div>
       </form>
     </div>
   </div>
 
   <!-- =====================================================================
-       MODAL 3: ADD CATEGORY
+       MODAL: ADD CATEGORY
        ===================================================================== -->
-  <div class="modal-backdrop" id="categoryModal" hidden role="dialog" aria-modal="true" aria-labelledby="categoryModalTitle">
-    <div class="modal-dialog">
+  <div class="modal-backdrop" id="categoryModal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="categoryModalTitle">
       <div class="panel-card__header">
         <h2 class="panel-card__title" id="categoryModalTitle">Add Category</h2>
         <button class="icon-btn" id="closeCategoryModalBtn" type="button" aria-label="Close category modal">×</button>
       </div>
-      <form id="categoryForm" style="display: flex; flex-direction: column; gap: var(--space-4);">
+
+      <form id="categoryForm" class="view-panel" style="gap: var(--space-4);">
         <div class="field">
-          <label class="field__label" for="categoryNameInput">Category name</label>
-          <input class="input" id="categoryNameInput" type="text" placeholder="e.g., Study, Errands, Reading" required />
+          <label class="field__label" for="categoryNameInput">Category Name</label>
+          <input class="input" id="categoryNameInput" type="text" required placeholder="e.g. Study & Reading" />
         </div>
+
         <div class="field">
-          <label class="field__label" for="categoryAccentSelect">Accent tone</label>
+          <label class="field__label" for="categoryAccentSelect">Accent Color</label>
           <select class="select" id="categoryAccentSelect">
-            <option value="#181818">Charcoal</option>
-            <option value="#8C5A3C">Warm Clay</option>
-            <option value="#2F6F4E">Muted Sage</option>
-            <option value="#6E6A63">Soft Stone</option>
+            <option value="#181818">Charcoal (Default)</option>
+            <option value="#8C5A3C">Warm Terracotta</option>
+            <option value="#2F6F4E">Calm Sage</option>
+            <option value="#4A5D73">Slate Blue</option>
           </select>
         </div>
+
         <div class="modal-dialog__footer">
           <button class="btn btn--secondary" id="cancelCategoryBtn" type="button">Cancel</button>
-          <button class="btn btn--primary" type="submit">Add Category</button>
+          <button class="btn btn--primary" type="submit">Create Category</button>
         </div>
       </form>
     </div>
   </div>
 
   <!-- =====================================================================
-       MODAL 4: ADD UPCOMING REMINDER
+       MODAL: ADD REMINDER
        ===================================================================== -->
-  <div class="modal-backdrop" id="reminderModal" hidden role="dialog" aria-modal="true" aria-labelledby="reminderModalTitle">
-    <div class="modal-dialog">
+  <div class="modal-backdrop" id="reminderModal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="reminderModalTitle">
       <div class="panel-card__header">
         <h2 class="panel-card__title" id="reminderModalTitle">Add Reminder</h2>
         <button class="icon-btn" id="closeReminderModalBtn" type="button" aria-label="Close reminder modal">×</button>
       </div>
-      <form id="reminderForm" style="display: flex; flex-direction: column; gap: var(--space-4);">
+
+      <form id="reminderForm" class="view-panel" style="gap: var(--space-4);">
         <div class="field">
           <label class="field__label" for="reminderTitleInput">Reminder</label>
-          <input class="input" id="reminderTitleInput" type="text" placeholder="e.g., Renew cloud storage plan" required />
+          <input class="input" id="reminderTitleInput" type="text" required placeholder="e.g. Call dentist" />
         </div>
+
         <div class="field">
           <label class="field__label" for="reminderDateInput">Date</label>
-          <input class="input tabular-nums" id="reminderDateInput" type="date" required />
+          <input class="input" id="reminderDateInput" type="date" required />
         </div>
+
         <div class="field">
-          <label class="field__label" for="reminderTimeInput">Day or time label (optional)</label>
-          <input class="input tabular-nums" id="reminderTimeInput" type="text" placeholder="e.g., Sunday or Tue 10:00" />
+          <label class="field__label" for="reminderTimeInput">Time Label</label>
+          <input class="input" id="reminderTimeInput" type="text" placeholder="e.g. 16:30 or Tomorrow" />
         </div>
+
         <div class="modal-dialog__footer">
           <button class="btn btn--secondary" id="cancelReminderBtn" type="button">Cancel</button>
           <button class="btn btn--primary" type="submit">Save Reminder</button>
@@ -422,38 +502,43 @@
   </div>
 
   <!-- =====================================================================
-       MODAL 5: SCHEDULE HABIT TIME SLOT
+       MODAL: SCHEDULE HABIT TIME SLOT
        ===================================================================== -->
-  <div class="modal-backdrop" id="scheduleModal" hidden role="dialog" aria-modal="true" aria-labelledby="scheduleModalTitle">
-    <div class="modal-dialog">
+  <div class="modal-backdrop" id="scheduleModal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="scheduleModalTitle">
       <div class="panel-card__header">
         <h2 class="panel-card__title" id="scheduleModalTitle">Schedule Habit</h2>
         <button class="icon-btn" id="closeScheduleModalBtn" type="button" aria-label="Close schedule modal">×</button>
       </div>
-      <form id="scheduleForm" style="display: flex; flex-direction: column; gap: var(--space-4);">
+
+      <form id="scheduleForm" class="view-panel" style="gap: var(--space-4);">
         <div class="field">
           <label class="field__label" for="scheduleHabitSelect">Habit</label>
           <select class="select" id="scheduleHabitSelect"></select>
         </div>
+
         <div class="field">
-          <label class="field__label" for="scheduleStartInput">Start time</label>
-          <input class="input tabular-nums" id="scheduleStartInput" type="time" value="08:00" required />
+          <label class="field__label" for="scheduleStartInput">Start Time</label>
+          <input class="input" id="scheduleStartInput" type="time" value="08:00" required />
         </div>
+
         <div class="field">
-          <label class="field__label" for="scheduleEndInput">End time</label>
-          <input class="input tabular-nums" id="scheduleEndInput" type="time" value="09:00" required />
+          <label class="field__label" for="scheduleEndInput">End Time</label>
+          <input class="input" id="scheduleEndInput" type="time" value="09:00" required />
         </div>
+
         <div class="modal-dialog__footer">
           <button class="btn btn--secondary" id="cancelScheduleBtn" type="button">Cancel</button>
-          <button class="btn btn--primary" type="submit">Save to Schedule</button>
+          <button class="btn btn--primary" type="submit">Save Slot</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- TOAST REGION -->
+  <!-- Floating Tooltip & Toast Region -->
+  <div class="chart-tooltip" id="chartTooltip" role="tooltip" hidden></div>
   <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="app.js" defer></script>
+  <script src="app.js"></script>
 </body>
 </html>
