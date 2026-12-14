@@ -7,7 +7,6 @@
   "use strict";
 
   const STORAGE_KEY = "calm_daylight_planner_v3";
-  const REAL_TODAY_ISO = "2026-12-12"; // Saturday, Dec 12, 2026
 
   /* ------------------------------------------------------------------------
      Date & Formatting Helpers
@@ -19,6 +18,10 @@
     return `${y}-${m}-${d}`;
   }
 
+  function getTodayIso() {
+    return toIsoDate(new Date());
+  }
+
   function parseIsoDate(iso) {
     const [y, m, d] = iso.split("-").map(Number);
     return new Date(y, m - 1, d);
@@ -28,6 +31,10 @@
     const dt = parseIsoDate(iso);
     dt.setDate(dt.getDate() + deltaDays);
     return toIsoDate(dt);
+  }
+
+  function isPastDate(iso, referenceTodayIso = getTodayIso()) {
+    return iso < referenceTodayIso;
   }
 
   function formatFullDate(iso) {
@@ -80,17 +87,47 @@
     return base || `cat-${Date.now()}`;
   }
 
+  function normalizeDaysOfWeek(days) {
+    if (!Array.isArray(days)) return [];
+    const unique = new Set();
+    days.forEach((d) => {
+      const n = Number(d);
+      if (Number.isInteger(n) && n >= 0 && n <= 6) {
+        unique.add(n);
+      }
+    });
+    return Array.from(unique);
+  }
+
+  function isHabitScheduledOnDate(habit, iso) {
+    if (habit.createdAt && iso < habit.createdAt) return false;
+    const activeDays = normalizeDaysOfWeek(habit.daysOfWeek);
+    if (activeDays.length === 0 || activeDays.length === 7) return true;
+    const jsDay = parseIsoDate(iso).getDay(); // 0 = Sun .. 6 = Sat
+    return activeDays.includes(jsDay);
+  }
+
+  function isTaskCompleted(task) {
+    if (task.type === "numeric") {
+      return Number(task.currentValue || 0) >= Number(task.target || 1);
+    }
+    return Boolean(task.completed);
+  }
+
   /* ------------------------------------------------------------------------
-     Initial Seed Data
+     Initial Empty State
      ------------------------------------------------------------------------ */
   function buildDefaultState() {
+    const todayIso = getTodayIso();
+    const todayDate = parseIsoDate(todayIso);
+
     return {
       activeTab: "daily",
-      selectedDate: REAL_TODAY_ISO,
-      weekAnchorDate: REAL_TODAY_ISO,
-      calendarYear: 2026,
-      calendarMonth: 11, // December
-      calendarSelectedDate: REAL_TODAY_ISO,
+      selectedDate: todayIso,
+      weekAnchorDate: todayIso,
+      calendarYear: todayDate.getFullYear(),
+      calendarMonth: todayDate.getMonth(),
+      calendarSelectedDate: todayIso,
       categoryFilter: "all",
       chartRange: 14,
       chartSort: "default",
@@ -113,14 +150,57 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return fallback;
       const parsed = JSON.parse(raw);
+      const todayIso = getTodayIso();
+      const validSelected =
+        typeof parsed.selectedDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.selectedDate)
+          ? parsed.selectedDate
+          : todayIso;
+
+      const normalizedHabits = Array.isArray(parsed.habits)
+        ? parsed.habits.map((h) => ({
+            ...h,
+            daysOfWeek: normalizeDaysOfWeek(h.daysOfWeek),
+          }))
+        : [];
+
+      const normalizedTasks = Array.isArray(parsed.tasks)
+        ? parsed.tasks.map((t) => ({
+            ...t,
+            type: t.type === "numeric" ? "numeric" : "binary",
+            target: t.type === "numeric" ? Math.max(1, Number(t.target || 1)) : 1,
+            unit: t.type === "numeric" ? (t.unit || "") : "",
+            currentValue:
+              t.type === "numeric"
+                ? Math.max(0, Number(t.currentValue ?? (t.completed ? Number(t.target || 1) : 0)))
+                : 0,
+            completed:
+              t.type === "numeric"
+                ? Math.max(0, Number(t.currentValue ?? 0)) >= Math.max(1, Number(t.target || 1))
+                : Boolean(t.completed),
+          }))
+        : [];
+
       return {
         ...fallback,
         ...parsed,
-        categories: Array.isArray(parsed.categories) && parsed.categories.length > 0 ? parsed.categories : fallback.categories,
-        tasks: Array.isArray(parsed.tasks) ? parsed.tasks : fallback.tasks,
-        habits: Array.isArray(parsed.habits) ? parsed.habits : fallback.habits,
-        schedule: Array.isArray(parsed.schedule) ? parsed.schedule : fallback.schedule,
-        reminders: Array.isArray(parsed.reminders) ? parsed.reminders : fallback.reminders,
+        selectedDate: validSelected,
+        weekAnchorDate:
+          typeof parsed.weekAnchorDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.weekAnchorDate)
+            ? parsed.weekAnchorDate
+            : validSelected,
+        calendarSelectedDate:
+          typeof parsed.calendarSelectedDate === "string" &&
+          /^\d{4}-\d{2}-\d{2}$/.test(parsed.calendarSelectedDate)
+            ? parsed.calendarSelectedDate
+            : validSelected,
+        categories:
+          Array.isArray(parsed.categories) && parsed.categories.length > 0
+            ? parsed.categories
+            : fallback.categories,
+        tasks: normalizedTasks,
+        habits: normalizedHabits,
+        schedule: Array.isArray(parsed.schedule) ? parsed.schedule : [],
+        reminders: Array.isArray(parsed.reminders) ? parsed.reminders : [],
       };
     } catch {
       return fallback;
@@ -213,9 +293,19 @@
   const taskForm = document.getElementById("taskForm");
   const taskTitleInput = document.getElementById("taskTitleInput");
   const taskDateInput = document.getElementById("taskDateInput");
+  const taskCategoryField = document.getElementById("taskCategoryField");
   const taskCategorySelect = document.getElementById("taskCategorySelect");
   const taskScopeSelect = document.getElementById("taskScopeSelect");
+  const taskTrackingTypeField = document.getElementById("taskTrackingTypeField");
+  const taskTrackingTypeSelect = document.getElementById("taskTrackingTypeSelect");
+  const taskTargetField = document.getElementById("taskTargetField");
+  const taskTargetInput = document.getElementById("taskTargetInput");
+  const taskUnitField = document.getElementById("taskUnitField");
+  const taskUnitInput = document.getElementById("taskUnitInput");
   const taskNotesInput = document.getElementById("taskNotesInput");
+  const habitDaysField = document.getElementById("habitDaysField");
+  const habitDaysHint = document.getElementById("habitDaysHint");
+  const dayPillBtns = document.querySelectorAll("#habitDaysGroup .day-pill-btn");
 
   // Habit Modal elements
   const habitModal = document.getElementById("habitModal");
@@ -252,9 +342,10 @@
   let editingItemRef = null; // { kind: "habit" | "task", id: string }
   let lastDeletedItem = null;
   let lastDeletedCategory = null;
+  let selectedFormDays = [];
 
   /* ------------------------------------------------------------------------
-     Toast Notifications
+     Toast Notifications & Past-Date Guard
      ------------------------------------------------------------------------ */
   function showToast(message, undoCallback = null) {
     if (!toastRegion) return;
@@ -279,6 +370,15 @@
 
     toastRegion.appendChild(toast);
     setTimeout(() => toast.remove(), undoCallback ? 4500 : 2600);
+  }
+
+  function guardNotPastDate(iso, actionLabel = "modify") {
+    const todayIso = getTodayIso();
+    if (isPastDate(iso, todayIso)) {
+      showToast(`Past dates (${iso}) are locked and read-only. Cannot ${actionLabel}.`);
+      return false;
+    }
+    return true;
   }
 
   /* ------------------------------------------------------------------------
@@ -378,24 +478,35 @@
   }
 
   function setHabitCompletedOnDate(habit, iso, done) {
+    if (!guardNotPastDate(iso, "update habit status")) return false;
     if (!habit.logs) habit.logs = {};
     if (habit.type === "numeric") {
       habit.logs[iso] = done ? Number(habit.target || 1) : 0;
     } else {
       habit.logs[iso] = done ? 1 : 0;
     }
+    return true;
   }
 
   function recalculateStreaks() {
+    const todayIso = getTodayIso();
     state.habits.forEach((habit) => {
       let streak = 0;
-      let cursor = REAL_TODAY_ISO;
-      if (!isHabitCompletedOnDate(habit, cursor)) {
+      let cursor = todayIso;
+      if (!isHabitScheduledOnDate(habit, cursor) || !isHabitCompletedOnDate(habit, cursor)) {
         cursor = addDaysIso(cursor, -1);
       }
-      while (cursor >= (habit.createdAt || "2020-01-01") && isHabitCompletedOnDate(habit, cursor)) {
-        streak += 1;
-        cursor = addDaysIso(cursor, -1);
+      while (cursor >= (habit.createdAt || "2020-01-01")) {
+        if (!isHabitScheduledOnDate(habit, cursor)) {
+          cursor = addDaysIso(cursor, -1);
+          continue;
+        }
+        if (isHabitCompletedOnDate(habit, cursor)) {
+          streak += 1;
+          cursor = addDaysIso(cursor, -1);
+        } else {
+          break;
+        }
       }
       habit.streak = streak;
     });
@@ -403,29 +514,38 @@
 
   function getHabitConsistencyRate(habit, days) {
     if (days <= 0) return 0;
+    const todayIso = getTodayIso();
+    let scheduledDays = 0;
     let hits = 0;
     for (let i = days - 1; i >= 0; i--) {
-      const iso = addDaysIso(REAL_TODAY_ISO, -i);
+      const iso = addDaysIso(todayIso, -i);
+      if (!isHabitScheduledOnDate(habit, iso)) continue;
+      scheduledDays += 1;
       if (isHabitCompletedOnDate(habit, iso)) hits += 1;
     }
-    return Math.round((hits / days) * 100);
+    if (scheduledDays === 0) return 0;
+    return Math.round((hits / scheduledDays) * 100);
   }
 
   /* ------------------------------------------------------------------------
-     Daily Progress Calculation (Habits + Upcoming Reminders)
+     Daily Progress Calculation (Scheduled Habits + Day-Only Tasks + Reminders)
      ------------------------------------------------------------------------ */
   function getDayProgressMetrics(iso) {
     const validCatIds = new Set(state.categories.map((c) => c.id));
     const habitsForDate = state.habits.filter(
-      (h) => !h.category || validCatIds.has(h.category)
+      (h) => (!h.category || validCatIds.has(h.category)) && isHabitScheduledOnDate(h, iso)
+    );
+    const dayTasksForDate = state.tasks.filter(
+      (t) => t.date === iso && (!t.category || validCatIds.has(t.category))
     );
     const remindersForDate = state.reminders.filter((r) => r.date === iso);
 
     const doneHabits = habitsForDate.filter((h) => isHabitCompletedOnDate(h, iso)).length;
+    const doneDayTasks = dayTasksForDate.filter((t) => isTaskCompleted(t)).length;
     const doneReminders = remindersForDate.filter((r) => Boolean(r.completed)).length;
 
-    const totalItems = habitsForDate.length + remindersForDate.length;
-    const completedItems = doneHabits + doneReminders;
+    const totalItems = habitsForDate.length + dayTasksForDate.length + remindersForDate.length;
+    const completedItems = doneHabits + doneDayTasks + doneReminders;
     const remainingItems = Math.max(0, totalItems - completedItems);
     const percent = totalItems === 0 ? 0 : Math.round((completedItems / totalItems) * 100);
 
@@ -435,9 +555,12 @@
       remainingItems,
       dailyHabitsCount: habitsForDate.length,
       doneHabits,
+      dayTasksCount: dayTasksForDate.length,
+      doneDayTasks,
       remindersCount: remindersForDate.length,
       doneReminders,
       habitsForDate,
+      dayTasksForDate,
     };
   }
 
@@ -449,7 +572,10 @@
      Render Daily View
      ------------------------------------------------------------------------ */
   function renderDailyView() {
+    const todayIso = getTodayIso();
     const iso = state.selectedDate;
+    const isLockedPastDay = isPastDate(iso, todayIso);
+
     if (dailyDateLabel) dailyDateLabel.textContent = formatFullDate(iso);
     if (dailyWeekLabel) dailyWeekLabel.textContent = `Week ${getIsoWeekNumber(iso)}`;
     if (dailyDayName) dailyDayName.textContent = formatWeekdayLong(iso);
@@ -464,7 +590,7 @@
         const dt = parseIsoDate(dayIso);
         const pct = getDayProgressPercent(dayIso);
         const isSelected = dayIso === state.selectedDate;
-        const isToday = dayIso === REAL_TODAY_ISO;
+        const isToday = dayIso === todayIso;
 
         const btn = document.createElement("button");
         btn.type = "button";
@@ -496,17 +622,19 @@
 
     const metrics = getDayProgressMetrics(iso);
     const habitsForDate = metrics.habitsForDate;
+    const dayTasksForDate = metrics.dayTasksForDate;
 
-    // Render Category Filter Tabs (based on habits)
+    // Render Category Filter Tabs (based on habits + day-only tasks)
     if (categoryTabsContainer) {
       categoryTabsContainer.innerHTML = "";
 
+      const allCount = habitsForDate.length + dayTasksForDate.length;
       const allBtn = document.createElement("button");
       allBtn.type = "button";
       allBtn.className = `category-tab${state.categoryFilter === "all" ? " is-active" : ""}`;
       allBtn.setAttribute("role", "tab");
       allBtn.setAttribute("aria-selected", String(state.categoryFilter === "all"));
-      allBtn.innerHTML = `<span>All</span><span class="category-tab__count">${habitsForDate.length}</span>`;
+      allBtn.innerHTML = `<span>All</span><span class="category-tab__count">${allCount}</span>`;
       allBtn.addEventListener("click", () => {
         state.categoryFilter = "all";
         saveState();
@@ -515,7 +643,9 @@
       categoryTabsContainer.appendChild(allBtn);
 
       state.categories.forEach((cat) => {
-        const count = habitsForDate.filter((h) => h.category === cat.id).length;
+        const count =
+          habitsForDate.filter((h) => h.category === cat.id).length +
+          dayTasksForDate.filter((t) => t.category === cat.id).length;
         const active = state.categoryFilter === cat.id;
         const tabBtn = document.createElement("button");
         tabBtn.type = "button";
@@ -532,7 +662,7 @@
       });
     }
 
-    // Render Category Cards (habits live inside categories)
+    // Render Category Cards (scheduled habits + day-only tasks for selected date)
     if (categoriesGrid) {
       categoriesGrid.innerHTML = "";
       const visibleCategories = state.categories.filter(
@@ -546,8 +676,13 @@
 
       visibleCategories.forEach((cat) => {
         const catHabits = habitsForDate.filter((h) => h.category === cat.id);
-        const catDone = catHabits.filter((h) => isHabitCompletedOnDate(h, iso)).length;
-        const catPct = catHabits.length === 0 ? 0 : Math.round((catDone / catHabits.length) * 100);
+        const catDayTasks = dayTasksForDate.filter((t) => t.category === cat.id);
+
+        const catDoneHabits = catHabits.filter((h) => isHabitCompletedOnDate(h, iso)).length;
+        const catDoneTasks = catDayTasks.filter((t) => isTaskCompleted(t)).length;
+        const catTotal = catHabits.length + catDayTasks.length;
+        const catDone = catDoneHabits + catDoneTasks;
+        const catPct = catTotal === 0 ? 0 : Math.round((catDone / catTotal) * 100);
 
         const card = document.createElement("article");
         card.className = "category-card";
@@ -568,7 +703,7 @@
         controls.className = "category-card__controls";
 
         const badge = document.createElement("span");
-        badge.className = `category-card__badge${catHabits.length > 0 && catPct === 100 ? " is-complete" : ""}`;
+        badge.className = `category-card__badge${catTotal > 0 && catPct === 100 ? " is-complete" : ""}`;
         badge.textContent = `${catPct}%`;
 
         const removeCatBtn = document.createElement("button");
@@ -589,12 +724,13 @@
         const ul = document.createElement("ul");
         ul.className = "task-list";
 
-        if (catHabits.length === 0) {
+        if (catTotal === 0) {
           const empty = document.createElement("li");
           empty.className = "cal-empty";
-          empty.textContent = "No habits in this category yet.";
+          empty.textContent = "No habits or tasks for this day in this category.";
           ul.appendChild(empty);
         } else {
+          // 1) Scheduled recurring habits for this day
           catHabits.forEach((habit) => {
             const done = isHabitCompletedOnDate(habit, iso);
             const li = document.createElement("li");
@@ -604,9 +740,13 @@
             checkbox.className = "task-checkbox";
             checkbox.type = "checkbox";
             checkbox.checked = done;
+            checkbox.disabled = isLockedPastDay;
             checkbox.setAttribute("aria-label", habit.name);
             checkbox.addEventListener("change", () => {
-              setHabitCompletedOnDate(habit, iso, checkbox.checked);
+              if (!setHabitCompletedOnDate(habit, iso, checkbox.checked)) {
+                checkbox.checked = done;
+                return;
+              }
               recalculateStreaks();
               saveState();
               renderAll();
@@ -633,25 +773,189 @@
               body.appendChild(metaDiv);
             }
 
+            const rightControls = document.createElement("div");
+            rightControls.className = "habit-numeric-controls";
+
+            if (habit.type === "numeric") {
+              const currentVal = Number(habit.logs?.[iso] || 0);
+              const decBtn = document.createElement("button");
+              decBtn.type = "button";
+              decBtn.className = "habit-step-btn";
+              decBtn.disabled = isLockedPastDay;
+              decBtn.setAttribute("aria-label", `Decrease ${habit.name}`);
+              decBtn.textContent = "−";
+              decBtn.addEventListener("click", () => {
+                if (!guardNotPastDate(iso, "change habit value")) return;
+                if (!habit.logs) habit.logs = {};
+                habit.logs[iso] = Math.max(0, currentVal - 1);
+                recalculateStreaks();
+                saveState();
+                renderAll();
+              });
+
+              const valBadge = document.createElement("span");
+              valBadge.className = "habit-value-pill tabular-nums";
+              valBadge.textContent = `${currentVal}/${habit.target} ${habit.unit || ""}`.trim();
+
+              const incBtn = document.createElement("button");
+              incBtn.type = "button";
+              incBtn.className = "habit-step-btn";
+              incBtn.disabled = isLockedPastDay;
+              incBtn.setAttribute("aria-label", `Increase ${habit.name}`);
+              incBtn.textContent = "+";
+              incBtn.addEventListener("click", () => {
+                if (!guardNotPastDate(iso, "change habit value")) return;
+                if (!habit.logs) habit.logs = {};
+                habit.logs[iso] = currentVal + 1;
+                recalculateStreaks();
+                saveState();
+                renderAll();
+              });
+
+              rightControls.append(decBtn, valBadge, incBtn);
+            }
+
             const actions = document.createElement("div");
             actions.className = "task-item__actions";
 
             const editBtn = document.createElement("button");
             editBtn.className = "task-action-btn";
             editBtn.type = "button";
+            editBtn.disabled = isLockedPastDay;
             editBtn.setAttribute("aria-label", "Edit");
             editBtn.textContent = "✎";
-            editBtn.addEventListener("click", () => openItemModal({ habit }));
+            editBtn.addEventListener("click", () => openItemModal({ habit, date: iso }));
 
             const delBtn = document.createElement("button");
             delBtn.className = "task-action-btn";
             delBtn.type = "button";
+            delBtn.disabled = isLockedPastDay;
             delBtn.setAttribute("aria-label", "Delete");
             delBtn.textContent = "×";
             delBtn.addEventListener("click", () => deleteHabitById(habit.id));
 
             actions.append(editBtn, delBtn);
-            li.append(checkbox, body, actions);
+            li.append(checkbox, body, rightControls, actions);
+            ul.appendChild(li);
+          });
+
+          // 2) Day-only tasks strictly belonging to this selected date
+          catDayTasks.forEach((task) => {
+            const done = isTaskCompleted(task);
+            const li = document.createElement("li");
+            li.className = `task-item${done ? " is-completed" : ""}`;
+
+            const checkbox = document.createElement("input");
+            checkbox.className = "task-checkbox";
+            checkbox.type = "checkbox";
+            checkbox.checked = done;
+            checkbox.disabled = isLockedPastDay;
+            checkbox.setAttribute("aria-label", task.title);
+            checkbox.addEventListener("change", () => {
+              if (!guardNotPastDate(task.date || iso, "toggle task")) {
+                checkbox.checked = done;
+                return;
+              }
+              if (task.type === "numeric") {
+                const targetNum = Math.max(1, Number(task.target || 1));
+                task.currentValue = checkbox.checked ? targetNum : 0;
+                task.completed = checkbox.checked;
+              } else {
+                task.completed = checkbox.checked;
+              }
+              saveState();
+              renderAll();
+            });
+
+            const body = document.createElement("div");
+            body.className = "task-item__body";
+
+            const titleSpan = document.createElement("span");
+            titleSpan.className = "task-item__title";
+            titleSpan.textContent = task.title;
+            body.appendChild(titleSpan);
+
+            const metaDiv = document.createElement("div");
+            metaDiv.className = "task-item__meta";
+
+            const scopeTag = document.createElement("span");
+            scopeTag.className = "task-tag";
+            scopeTag.textContent = "Today only";
+            metaDiv.appendChild(scopeTag);
+
+            if (task.meta) {
+              const metaSpan = document.createElement("span");
+              metaSpan.textContent = task.meta;
+              metaDiv.appendChild(metaSpan);
+            }
+
+            body.appendChild(metaDiv);
+
+            const rightControls = document.createElement("div");
+            rightControls.className = "habit-numeric-controls";
+
+            if (task.type === "numeric") {
+              const stepVal = Math.max(1, Number(task.step || 1));
+              const curVal = Number(task.currentValue || 0);
+
+              const decBtn = document.createElement("button");
+              decBtn.type = "button";
+              decBtn.className = "habit-step-btn";
+              decBtn.disabled = isLockedPastDay;
+              decBtn.setAttribute("aria-label", `Decrease ${task.title}`);
+              decBtn.textContent = "−";
+              decBtn.addEventListener("click", () => {
+                if (!guardNotPastDate(task.date || iso, "update task counter")) return;
+                const nextVal = Math.max(0, Number(task.currentValue || 0) - stepVal);
+                task.currentValue = nextVal;
+                task.completed = nextVal >= Math.max(1, Number(task.target || 1));
+                saveState();
+                renderAll();
+              });
+
+              const valBadge = document.createElement("span");
+              valBadge.className = "habit-value-pill tabular-nums";
+              valBadge.textContent = `${curVal}/${task.target} ${task.unit || ""}`.trim();
+
+              const incBtn = document.createElement("button");
+              incBtn.type = "button";
+              incBtn.className = "habit-step-btn";
+              incBtn.disabled = isLockedPastDay;
+              incBtn.setAttribute("aria-label", `Increase ${task.title}`);
+              incBtn.textContent = "+";
+              incBtn.addEventListener("click", () => {
+                if (!guardNotPastDate(task.date || iso, "update task counter")) return;
+                const nextVal = Number(task.currentValue || 0) + stepVal;
+                task.currentValue = nextVal;
+                task.completed = nextVal >= Math.max(1, Number(task.target || 1));
+                saveState();
+                renderAll();
+              });
+
+              rightControls.append(decBtn, valBadge, incBtn);
+            }
+
+            const actions = document.createElement("div");
+            actions.className = "task-item__actions";
+
+            const editBtn = document.createElement("button");
+            editBtn.className = "task-action-btn";
+            editBtn.type = "button";
+            editBtn.disabled = isLockedPastDay;
+            editBtn.setAttribute("aria-label", "Edit");
+            editBtn.textContent = "✎";
+            editBtn.addEventListener("click", () => openItemModal({ task, date: task.date || iso }));
+
+            const delBtn = document.createElement("button");
+            delBtn.className = "task-action-btn";
+            delBtn.type = "button";
+            delBtn.disabled = isLockedPastDay;
+            delBtn.setAttribute("aria-label", "Delete");
+            delBtn.textContent = "×";
+            delBtn.addEventListener("click", () => deleteTaskById(task.id));
+
+            actions.append(editBtn, delBtn);
+            li.append(checkbox, body, rightControls, actions);
             ul.appendChild(li);
           });
         }
@@ -659,7 +963,10 @@
         const quickAddBtn = document.createElement("button");
         quickAddBtn.type = "button";
         quickAddBtn.className = "quick-add-btn";
-        quickAddBtn.textContent = `+ Add habit to ${cat.tabLabel || cat.title}`;
+        quickAddBtn.disabled = isLockedPastDay;
+        quickAddBtn.textContent = isLockedPastDay
+          ? "Past date locked (read-only)"
+          : `+ Add item to ${cat.tabLabel || cat.title}`;
         quickAddBtn.addEventListener("click", () => openItemModal({ category: cat.id, date: iso }));
 
         card.append(header, track, ul, quickAddBtn);
@@ -667,19 +974,31 @@
       });
     }
 
-    // Daily progress metrics (Habits + Upcoming Reminders) & daily habit notice
+    // Daily progress metrics & daily notice
     if (overallPercentEl) overallPercentEl.textContent = `${metrics.percent}%`;
     if (dayMetricsWrap) dayMetricsWrap.style.setProperty("--day-progress", `${metrics.percent}%`);
     if (overallProgressFill) overallProgressFill.style.inlineSize = `${metrics.percent}%`;
     if (overallProgressTrack) overallProgressTrack.setAttribute("aria-valuenow", String(metrics.percent));
 
     if (dailyHabitsNotice) {
-      dailyHabitsNotice.textContent = `You have ${metrics.dailyHabitsCount} daily habits to do today — only for this day.`;
+      dailyHabitsNotice.textContent = isLockedPastDay
+        ? `Past date (${iso}) is locked and read-only. You had ${metrics.dailyHabitsCount} scheduled habits and ${metrics.dayTasksCount} day tasks.`
+        : `You have ${metrics.dailyHabitsCount} scheduled habits and ${metrics.dayTasksCount} day tasks today.`;
     }
 
     if (completedCountEl) completedCountEl.textContent = String(metrics.completedItems);
     if (activeHabitsCountEl) activeHabitsCountEl.textContent = String(metrics.dailyHabitsCount);
     if (remainingCountEl) remainingCountEl.textContent = String(metrics.remainingItems);
+
+    // Disable add buttons on locked past dates
+    const openTaskModalBtn = document.getElementById("openTaskModalBtn");
+    const heroAddTaskBtn = document.getElementById("heroAddTaskBtn");
+    const openReminderModalBtn = document.getElementById("openReminderModalBtn");
+    const openScheduleModalBtn = document.getElementById("openScheduleModalBtn");
+    if (openTaskModalBtn) openTaskModalBtn.disabled = isLockedPastDay;
+    if (heroAddTaskBtn) heroAddTaskBtn.disabled = isLockedPastDay;
+    if (openReminderModalBtn) openReminderModalBtn.disabled = isLockedPastDay;
+    if (openScheduleModalBtn) openScheduleModalBtn.disabled = isLockedPastDay;
 
     // Schedule blocks (Habit time slots across the day)
     if (scheduleCountLabel) {
@@ -714,9 +1033,11 @@
           const delSlotBtn = document.createElement("button");
           delSlotBtn.type = "button";
           delSlotBtn.className = "task-action-btn";
+          delSlotBtn.disabled = isLockedPastDay;
           delSlotBtn.setAttribute("aria-label", `Remove time slot ${displayTitle}`);
           delSlotBtn.textContent = "×";
           delSlotBtn.addEventListener("click", () => {
+            if (!guardNotPastDate(iso, "remove time slots")) return;
             state.schedule = state.schedule.filter((s) => s.id !== block.id);
             saveState();
             renderDailyView();
@@ -729,19 +1050,19 @@
           if (block.showNowLineAfter) {
             const line = document.createElement("div");
             line.className = "current-time-line";
-            line.textContent = "10:49 Now";
+            line.textContent = "Now";
             scheduleListEl.appendChild(line);
           }
         });
       }
     }
 
-    // Habits list (no schedule time needed here; schedule handles time slots)
+    // Habits list (only habits scheduled for the selected date)
     if (dailyHabitListEl) {
       dailyHabitListEl.innerHTML = "";
       let doneCount = 0;
 
-      state.habits.forEach((habit) => {
+      habitsForDate.forEach((habit) => {
         const done = isHabitCompletedOnDate(habit, iso);
         if (done) doneCount += 1;
 
@@ -765,10 +1086,13 @@
           const decBtn = document.createElement("button");
           decBtn.type = "button";
           decBtn.className = "habit-step-btn";
+          decBtn.disabled = isLockedPastDay;
           decBtn.setAttribute("aria-label", `Decrease ${habit.name}`);
           decBtn.textContent = "−";
           decBtn.addEventListener("click", () => {
-            habit.logs[iso] = Math.max(0, currentVal - 5);
+            if (!guardNotPastDate(iso, "change habit value")) return;
+            if (!habit.logs) habit.logs = {};
+            habit.logs[iso] = Math.max(0, currentVal - 1);
             recalculateStreaks();
             saveState();
             renderAll();
@@ -781,10 +1105,13 @@
           const incBtn = document.createElement("button");
           incBtn.type = "button";
           incBtn.className = "habit-step-btn";
+          incBtn.disabled = isLockedPastDay;
           incBtn.setAttribute("aria-label", `Increase ${habit.name}`);
           incBtn.textContent = "+";
           incBtn.addEventListener("click", () => {
-            habit.logs[iso] = currentVal + 5;
+            if (!guardNotPastDate(iso, "change habit value")) return;
+            if (!habit.logs) habit.logs = {};
+            habit.logs[iso] = currentVal + 1;
             recalculateStreaks();
             saveState();
             renderAll();
@@ -796,11 +1123,12 @@
         const toggleBtn = document.createElement("button");
         toggleBtn.type = "button";
         toggleBtn.className = `habit-toggle${done ? " is-done" : ""}`;
+        toggleBtn.disabled = isLockedPastDay;
         toggleBtn.setAttribute("aria-pressed", String(done));
         toggleBtn.setAttribute("aria-label", `Toggle ${habit.name}`);
         toggleBtn.textContent = "✓";
         toggleBtn.addEventListener("click", () => {
-          setHabitCompletedOnDate(habit, iso, !done);
+          if (!setHabitCompletedOnDate(habit, iso, !done)) return;
           recalculateStreaks();
           saveState();
           renderAll();
@@ -812,7 +1140,7 @@
       });
 
       if (habitSummaryLabel) {
-        habitSummaryLabel.textContent = `${doneCount} of ${state.habits.length} done`;
+        habitSummaryLabel.textContent = `${doneCount} of ${habitsForDate.length} done`;
       }
     }
 
@@ -836,6 +1164,7 @@
         reminderListEl.appendChild(empty);
       } else {
         weekReminders.forEach((rem) => {
+          const remLocked = Boolean(rem.date && isPastDate(rem.date, todayIso));
           const li = document.createElement("li");
           li.className = "reminder-item";
 
@@ -854,12 +1183,14 @@
           const doneBtn = document.createElement("button");
           doneBtn.type = "button";
           doneBtn.className = `habit-toggle${rem.completed ? " is-done" : ""}`;
+          doneBtn.disabled = remLocked;
           doneBtn.style.inlineSize = "30px";
           doneBtn.style.blockSize = "30px";
           doneBtn.setAttribute("aria-pressed", String(Boolean(rem.completed)));
           doneBtn.setAttribute("aria-label", `Toggle reminder ${rem.title}`);
           doneBtn.textContent = "✓";
           doneBtn.addEventListener("click", () => {
+            if (rem.date && !guardNotPastDate(rem.date, "toggle reminder")) return;
             rem.completed = !rem.completed;
             saveState();
             renderAll();
@@ -868,9 +1199,11 @@
           const delBtn = document.createElement("button");
           delBtn.type = "button";
           delBtn.className = "task-action-btn";
+          delBtn.disabled = remLocked;
           delBtn.setAttribute("aria-label", `Delete reminder ${rem.title}`);
           delBtn.textContent = "×";
           delBtn.addEventListener("click", () => {
+            if (rem.date && !guardNotPastDate(rem.date, "delete reminder")) return;
             state.reminders = state.reminders.filter((item) => item.id !== rem.id);
             saveState();
             renderAll();
@@ -886,11 +1219,12 @@
   }
 
   /* ------------------------------------------------------------------------
-     Render Calendar Tab (Monday-First 7-Column Monthly Grid — UNCHANGED)
+     Render Calendar Tab (Monday-First 7-Column Monthly Grid)
      ------------------------------------------------------------------------ */
   function renderCalendar() {
     if (!calendarGrid || !calendarMonthTitle) return;
 
+    const todayIso = getTodayIso();
     const year = state.calendarYear;
     const month = state.calendarMonth;
     const monthDate = new Date(year, month, 1);
@@ -917,12 +1251,14 @@
       );
       const cellIso = toIsoDate(cellDate);
       const isCurrentMonth = cellDate.getMonth() === month;
-      const isToday = cellIso === REAL_TODAY_ISO;
+      const isToday = cellIso === todayIso;
       const isSelected = cellIso === state.calendarSelectedDate;
 
       const dayTasks = state.tasks.filter((t) => t.date === cellIso);
       const dayReminders = state.reminders.filter((r) => r.date === cellIso);
-      const completedHabitsCount = state.habits.filter((h) => isHabitCompletedOnDate(h, cellIso)).length;
+      const completedHabitsCount = state.habits.filter(
+        (h) => isHabitScheduledOnDate(h, cellIso) && isHabitCompletedOnDate(h, cellIso)
+      ).length;
 
       const cellBtn = document.createElement("button");
       cellBtn.type = "button";
@@ -962,7 +1298,7 @@
       const chipsWrap = document.createElement("div");
       chipsWrap.className = "cal-day__chips";
       const combinedChips = [
-        ...dayTasks.map((t) => ({ title: t.title, done: Boolean(t.completed) })),
+        ...dayTasks.map((t) => ({ title: t.title, done: isTaskCompleted(t) })),
         ...dayReminders.map((r) => ({ title: `⏰ ${r.title}`, done: Boolean(r.completed) })),
       ];
 
@@ -998,9 +1334,18 @@
   }
 
   function renderCalendarDetailPanel() {
+    const todayIso = getTodayIso();
     const selIso = state.calendarSelectedDate;
+    const selLocked = isPastDate(selIso, todayIso);
+
+    const calAddTaskBtn = document.getElementById("calAddTaskBtn");
+    const calAddReminderBtn = document.getElementById("calAddReminderBtn");
+    if (calAddTaskBtn) calAddTaskBtn.disabled = selLocked;
+    if (calAddReminderBtn) calAddReminderBtn.disabled = selLocked;
+
     if (selectedDateHeading) {
-      selectedDateHeading.textContent = `${formatWeekdayShort(selIso)}, ${formatShortMonthDay(selIso)}, ${parseIsoDate(selIso).getFullYear()}`;
+      const lockSuffix = selLocked ? " (Locked)" : "";
+      selectedDateHeading.textContent = `${formatWeekdayShort(selIso)}, ${formatShortMonthDay(selIso)}, ${parseIsoDate(selIso).getFullYear()}${lockSuffix}`;
     }
 
     if (calDateItemsList) {
@@ -1010,11 +1355,12 @@
         calDateItemsList.innerHTML = `<li class="cal-empty">No tasks on this date.</li>`;
       } else {
         tasksForDate.forEach((task) => {
+          const done = isTaskCompleted(task);
           const li = document.createElement("li");
           li.className = "cal-detail-item";
           li.innerHTML = `
-            <span style="${task.completed ? "text-decoration: line-through; opacity: 0.65;" : ""}">${task.title}</span>
-            <span class="task-tag">${task.category}</span>
+            <span style="${done ? "text-decoration: line-through; opacity: 0.65;" : ""}">${task.title}</span>
+            <span class="task-tag">Today only</span>
           `;
           calDateItemsList.appendChild(li);
         });
@@ -1041,10 +1387,11 @@
 
     if (calDateHabitsList) {
       calDateHabitsList.innerHTML = "";
-      if (state.habits.length === 0) {
-        calDateHabitsList.innerHTML = `<li class="cal-empty">No habits configured.</li>`;
+      const activeHabitsOnSel = state.habits.filter((h) => isHabitScheduledOnDate(h, selIso));
+      if (activeHabitsOnSel.length === 0) {
+        calDateHabitsList.innerHTML = `<li class="cal-empty">No habits scheduled on this date.</li>`;
       } else {
-        state.habits.forEach((habit) => {
+        activeHabitsOnSel.forEach((habit) => {
           const done = isHabitCompletedOnDate(habit, selIso);
           const li = document.createElement("li");
           li.className = "cal-detail-item";
@@ -1106,14 +1453,17 @@
   }
 
   function buildOverallHabitProgressCard(days) {
+    const todayIso = getTodayIso();
     const totalHabits = state.habits.length;
     const dailySeries = [];
 
     for (let i = days - 1; i >= 0; i--) {
-      const iso = addDaysIso(REAL_TODAY_ISO, -i);
-      const doneCount = state.habits.filter((h) => isHabitCompletedOnDate(h, iso)).length;
-      const pct = totalHabits === 0 ? 0 : Math.round((doneCount / totalHabits) * 100);
-      dailySeries.push({ iso, doneCount, totalHabits, pct });
+      const iso = addDaysIso(todayIso, -i);
+      const eligibleHabits = state.habits.filter((h) => isHabitScheduledOnDate(h, iso));
+      const denom = eligibleHabits.length;
+      const doneCount = eligibleHabits.filter((h) => isHabitCompletedOnDate(h, iso)).length;
+      const pct = denom === 0 ? 0 : Math.round((doneCount / denom) * 100);
+      dailySeries.push({ iso, doneCount, totalHabits: denom, pct });
     }
 
     const avgPct =
@@ -1203,9 +1553,9 @@
       circle.setAttribute("r", days > 30 ? "2.8" : "4");
       circle.setAttribute("tabindex", "0");
       circle.classList.add("chart-point");
-      if (pt.pct === 100) {
+      if (pt.totalHabits > 0 && pt.pct === 100) {
         circle.classList.add("is-done");
-      } else if (pt.pct === 0) {
+      } else if (pt.totalHabits > 0 && pt.pct === 0) {
         circle.classList.add("is-missed");
       }
 
@@ -1244,6 +1594,7 @@
     syncHabitChartSelect();
     habitChartsContainer.innerHTML = "";
 
+    const todayIso = getTodayIso();
     const days = Number(state.chartRange) || 14;
     let list = [...state.habits];
 
@@ -1286,16 +1637,18 @@
       const rate = getHabitConsistencyRate(habit, days);
       const pointsData = [];
       for (let i = days - 1; i >= 0; i--) {
-        const iso = addDaysIso(REAL_TODAY_ISO, -i);
+        const iso = addDaysIso(todayIso, -i);
+        const scheduled = isHabitScheduledOnDate(habit, iso);
         const rawVal = Number(habit.logs?.[iso] ?? 0);
-        const checked = isHabitCompletedOnDate(habit, iso);
-        const numericVal = habit.type === "numeric" ? rawVal : checked ? 1 : 0;
-        pointsData.push({ iso, rawVal, numericVal, checked });
+        const checked = scheduled && isHabitCompletedOnDate(habit, iso);
+        const numericVal = habit.type === "numeric" ? (scheduled ? rawVal : 0) : checked ? 1 : 0;
+        pointsData.push({ iso, rawVal, numericVal, checked, scheduled });
       }
 
-      const maxVal = habit.type === "numeric"
-        ? Math.max(Number(habit.target || 1), ...pointsData.map((p) => p.numericVal), 1)
-        : 1;
+      const maxVal =
+        habit.type === "numeric"
+          ? Math.max(Number(habit.target || 1), ...pointsData.map((p) => p.numericVal), 1)
+          : 1;
       const minVal = 0;
 
       const metaDiv = document.createElement("div");
@@ -1355,9 +1708,7 @@
       }
 
       const coords = pointsData.map((pt, idx) => {
-        const x = days === 1
-          ? padLeft + plotW / 2
-          : padLeft + (idx / (days - 1)) * plotW;
+        const x = days === 1 ? padLeft + plotW / 2 : padLeft + (idx / (days - 1)) * plotW;
         const ratio = (pt.numericVal - minVal) / (maxVal - minVal || 1);
         const y = padTop + plotH - ratio * plotH;
         return { ...pt, x, y };
@@ -1386,12 +1737,24 @@
         circle.setAttribute("cy", String(pt.y.toFixed(1)));
         circle.setAttribute("r", days > 30 ? "2.8" : "4");
         circle.setAttribute("tabindex", "0");
-        circle.classList.add("chart-point", pt.checked ? "is-done" : "is-missed");
+        circle.classList.add("chart-point");
+        if (!pt.scheduled) {
+          circle.style.opacity = "0.4";
+        } else if (pt.checked) {
+          circle.classList.add("is-done");
+        } else {
+          circle.classList.add("is-missed");
+        }
 
-        const statusLabel = pt.checked ? "Checked ✓" : "Not checked ×";
-        const detailText = habit.type === "numeric"
-          ? `${formatShortMonthDay(pt.iso)} • ${habit.name}: ${pt.rawVal} ${habit.unit || ""} (${statusLabel})`.trim()
-          : `${formatShortMonthDay(pt.iso)} • ${habit.name}: ${statusLabel}`;
+        const statusLabel = !pt.scheduled
+          ? "Not scheduled"
+          : pt.checked
+            ? "Checked ✓"
+            : "Not checked ×";
+        const detailText =
+          habit.type === "numeric" && pt.scheduled
+            ? `${formatShortMonthDay(pt.iso)} • ${habit.name}: ${pt.rawVal} ${habit.unit || ""} (${statusLabel})`.trim()
+            : `${formatShortMonthDay(pt.iso)} • ${habit.name}: ${statusLabel}`;
 
         circle.addEventListener("mouseenter", (e) => showTooltip(e, detailText));
         circle.addEventListener("mousemove", (e) => showTooltip(e, detailText));
@@ -1423,9 +1786,97 @@
   }
 
   /* ------------------------------------------------------------------------
+     Day-of-Week Selector, Tracking Style & Scope Lock Helpers in Item Modal
+     ------------------------------------------------------------------------ */
+  function syncDayPillButtons() {
+    dayPillBtns.forEach((btn) => {
+      const dayNum = Number(btn.dataset.day);
+      const isSelected = selectedFormDays.includes(dayNum);
+      btn.classList.toggle("is-selected", isSelected);
+      btn.setAttribute("aria-pressed", String(isSelected));
+    });
+
+    if (habitDaysHint) {
+      if (selectedFormDays.length === 0 || selectedFormDays.length === 7) {
+        habitDaysHint.textContent = "All days if none selected";
+      } else {
+        habitDaysHint.textContent = `${selectedFormDays.length} day(s) selected`;
+      }
+    }
+  }
+
+  function syncTaskNumericFieldsVisibility() {
+    const isNumeric = taskTrackingTypeSelect?.value === "numeric";
+    if (taskTargetField) taskTargetField.hidden = !isNumeric;
+    if (taskUnitField) taskUnitField.hidden = !isNumeric;
+  }
+
+  function applyScopeLockState() {
+    const isDayOnly = taskScopeSelect?.value === "day-only";
+
+    if (taskCategorySelect) {
+      taskCategorySelect.disabled = isDayOnly;
+    }
+    if (taskCategoryField) {
+      taskCategoryField.classList.toggle("is-locked", isDayOnly);
+    }
+
+    if (habitDaysField) {
+      habitDaysField.classList.toggle("is-locked", isDayOnly);
+    }
+    dayPillBtns.forEach((btn) => {
+      btn.disabled = isDayOnly;
+      if (isDayOnly) {
+        btn.classList.remove("is-selected");
+        btn.setAttribute("aria-pressed", "false");
+      }
+    });
+
+    if (isDayOnly) {
+      selectedFormDays = [];
+      if (habitDaysHint) {
+        habitDaysHint.textContent = "Locked for day-only task";
+      }
+    } else {
+      syncDayPillButtons();
+    }
+
+    syncTaskNumericFieldsVisibility();
+  }
+
+  dayPillBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (taskScopeSelect?.value === "day-only" || btn.disabled) return;
+      const dayNum = Number(btn.dataset.day);
+      if (selectedFormDays.includes(dayNum)) {
+        selectedFormDays = selectedFormDays.filter((d) => d !== dayNum);
+      } else {
+        selectedFormDays = [...selectedFormDays, dayNum];
+      }
+      syncDayPillButtons();
+    });
+  });
+
+  taskScopeSelect?.addEventListener("change", () => {
+    applyScopeLockState();
+  });
+
+  taskTrackingTypeSelect?.addEventListener("change", () => {
+    syncTaskNumericFieldsVisibility();
+  });
+
+  /* ------------------------------------------------------------------------
      Modal Handlers (Habit/Day-Item, Recurring Habit, Category, Reminder, Schedule)
      ------------------------------------------------------------------------ */
-  function openItemModal({ category = null, date = null, habit = null, task = null } = {}) {
+  function openItemModal({
+    category = null,
+    date = null,
+    habit = null,
+    task = null,
+    scope = null,
+  } = {}) {
+    const targetDate = date || state.selectedDate || getTodayIso();
+    if (!guardNotPastDate(targetDate, "add or edit items")) return;
     if (!taskModal || !taskForm) return;
     if (state.categories.length === 0) {
       showToast("Add a category first");
@@ -1438,24 +1889,69 @@
       syncTaskCategorySelect(habit.category);
       if (modalTitle) modalTitle.textContent = "Edit Habit";
       if (taskTitleInput) taskTitleInput.value = habit.name;
-      if (taskDateInput) taskDateInput.value = date || state.selectedDate;
-      if (taskScopeSelect) taskScopeSelect.value = "habit";
+      if (taskDateInput) taskDateInput.value = targetDate;
+      if (taskScopeSelect) {
+        taskScopeSelect.value = "habit";
+        taskScopeSelect.disabled = true;
+      }
+      if (taskTrackingTypeSelect) {
+        taskTrackingTypeSelect.value = habit.type === "numeric" ? "numeric" : "binary";
+      }
+      if (taskTargetInput) {
+        taskTargetInput.value = String(habit.target || 10);
+      }
+      if (taskUnitInput) {
+        taskUnitInput.value = habit.unit || "";
+      }
       if (taskNotesInput) taskNotesInput.value = habit.meta || "";
+      selectedFormDays = normalizeDaysOfWeek(habit.daysOfWeek);
+      applyScopeLockState();
     } else if (task) {
       editingItemRef = { kind: "task", id: task.id };
       syncTaskCategorySelect(task.category);
-      if (modalTitle) modalTitle.textContent = "Edit Item";
+      if (modalTitle) modalTitle.textContent = "Edit Day Task";
       if (taskTitleInput) taskTitleInput.value = task.title;
-      if (taskDateInput) taskDateInput.value = task.date;
-      if (taskScopeSelect) taskScopeSelect.value = "day-only";
+      if (taskDateInput) taskDateInput.value = task.date || targetDate;
+      if (taskScopeSelect) {
+        taskScopeSelect.value = "day-only";
+        taskScopeSelect.disabled = false;
+      }
+      if (taskTrackingTypeSelect) {
+        taskTrackingTypeSelect.value = task.type === "numeric" ? "numeric" : "binary";
+      }
+      if (taskTargetInput) {
+        taskTargetInput.value = String(task.target || 10);
+      }
+      if (taskUnitInput) {
+        taskUnitInput.value = task.unit || "";
+      }
       if (taskNotesInput) taskNotesInput.value = task.meta || "";
+      selectedFormDays = [];
+      applyScopeLockState();
     } else {
       editingItemRef = null;
       taskForm.reset();
       syncTaskCategorySelect(category);
-      if (modalTitle) modalTitle.textContent = "Add Habit";
-      if (taskDateInput) taskDateInput.value = date || state.selectedDate;
-      if (taskScopeSelect) taskScopeSelect.value = "habit";
+      const initialScope = scope === "day-only" ? "day-only" : "habit";
+      if (modalTitle) {
+        modalTitle.textContent = initialScope === "day-only" ? "Add Day Task" : "Add Habit";
+      }
+      if (taskDateInput) taskDateInput.value = targetDate;
+      if (taskScopeSelect) {
+        taskScopeSelect.value = initialScope;
+        taskScopeSelect.disabled = false;
+      }
+      if (taskTrackingTypeSelect) {
+        taskTrackingTypeSelect.value = "binary";
+      }
+      if (taskTargetInput) {
+        taskTargetInput.value = "10";
+      }
+      if (taskUnitInput) {
+        taskUnitInput.value = "";
+      }
+      selectedFormDays = [];
+      applyScopeLockState();
     }
 
     taskModal.hidden = false;
@@ -1466,9 +1962,12 @@
     if (!taskModal) return;
     taskModal.hidden = true;
     editingItemRef = null;
+    selectedFormDays = [];
+    if (taskScopeSelect) taskScopeSelect.disabled = false;
   }
 
   function deleteHabitById(habitId) {
+    if (!guardNotPastDate(state.selectedDate, "delete habit")) return;
     const idx = state.habits.findIndex((h) => h.id === habitId);
     if (idx === -1) return;
     const [removed] = state.habits.splice(idx, 1);
@@ -1485,13 +1984,42 @@
     });
   }
 
+  function deleteTaskById(taskId) {
+    if (!guardNotPastDate(state.selectedDate, "delete task")) return;
+    const idx = state.tasks.findIndex((t) => t.id === taskId);
+    if (idx === -1) return;
+    const [removed] = state.tasks.splice(idx, 1);
+    lastDeletedItem = { kind: "task", item: removed, index: idx };
+    saveState();
+    renderAll();
+
+    showToast("Task deleted", () => {
+      if (!lastDeletedItem || lastDeletedItem.kind !== "task") return;
+      state.tasks.splice(lastDeletedItem.index, 0, lastDeletedItem.item);
+      lastDeletedItem = null;
+      saveState();
+      renderAll();
+    });
+  }
+
   taskForm?.addEventListener("submit", (e) => {
     e.preventDefault();
     const title = taskTitleInput?.value.trim() || "";
-    const date = taskDateInput?.value || state.selectedDate;
-    const category = taskCategorySelect?.value || state.categories[0]?.id || "work";
+    const date = taskDateInput?.value || state.selectedDate || getTodayIso();
+    if (!guardNotPastDate(date, "save changes on a past date")) return;
+
     const scope = taskScopeSelect?.value || "habit";
+    const trackingType = taskTrackingTypeSelect?.value === "numeric" ? "numeric" : "binary";
+    const targetVal =
+      trackingType === "numeric" ? Math.max(1, Number(taskTargetInput?.value || 10)) : 1;
+    const unitVal = trackingType === "numeric" ? (taskUnitInput?.value.trim() || "units") : "";
+
+    const category =
+      scope === "day-only"
+        ? state.categories[0]?.id || "work"
+        : taskCategorySelect?.value || state.categories[0]?.id || "work";
     const meta = taskNotesInput?.value.trim() || "";
+    const daysOfWeek = scope === "day-only" ? [] : normalizeDaysOfWeek(selectedFormDays);
     if (!title) return;
 
     if (editingItemRef && editingItemRef.kind === "habit") {
@@ -1500,17 +2028,33 @@
         existing.name = title;
         existing.category = category;
         existing.meta = meta;
+        existing.daysOfWeek = daysOfWeek;
+        existing.type = trackingType;
+        existing.target = targetVal;
+        existing.unit = unitVal;
       }
+      recalculateStreaks();
       showToast("Habit updated");
     } else if (editingItemRef && editingItemRef.kind === "task") {
       const existing = state.tasks.find((t) => t.id === editingItemRef.id);
       if (existing) {
+        const curNum = Number(existing.currentValue || 0);
         existing.title = title;
         existing.date = date;
         existing.category = category;
         existing.meta = meta;
+        existing.scope = "day-only";
+        existing.type = trackingType;
+        existing.target = targetVal;
+        existing.unit = unitVal;
+        if (trackingType === "numeric") {
+          existing.currentValue = curNum;
+          existing.completed = curNum >= targetVal;
+        } else {
+          existing.currentValue = 0;
+        }
       }
-      showToast("Item updated");
+      showToast("Day task updated");
     } else if (scope === "day-only") {
       state.tasks.push({
         id: `t-${Date.now()}`,
@@ -1519,27 +2063,28 @@
         title,
         meta,
         scope: "day-only",
+        type: trackingType,
+        target: targetVal,
+        unit: unitVal,
+        step: 1,
+        currentValue: 0,
         completed: false,
       });
-      showToast("Added for this day");
+      showToast("Added for this day only");
     } else {
-      const logs = {};
-      for (let i = 14; i >= 0; i--) {
-        const dIso = addDaysIso(REAL_TODAY_ISO, -i);
-        logs[dIso] = dIso === date ? 1 : (i % 3 === 0 ? 0 : 1);
-      }
       state.habits.push({
         id: `h-${Date.now()}`,
         name: title,
         category,
         scope: "habit",
         meta,
-        type: "binary",
-        target: 1,
-        unit: "",
+        daysOfWeek,
+        type: trackingType,
+        target: targetVal,
+        unit: unitVal,
         streak: 0,
-        createdAt: addDaysIso(REAL_TODAY_ISO, -14),
-        logs,
+        createdAt: date,
+        logs: {},
       });
       recalculateStreaks();
       showToast("Habit added");
@@ -1554,6 +2099,7 @@
   });
 
   function openHabitModal() {
+    if (!guardNotPastDate(state.selectedDate, "add habit")) return;
     if (!habitModal || !habitForm) return;
     habitForm.reset();
     if (habitTargetField) habitTargetField.hidden = true;
@@ -1575,17 +2121,14 @@
 
   habitForm?.addEventListener("submit", (e) => {
     e.preventDefault();
+    const targetDate = state.selectedDate || getTodayIso();
+    if (!guardNotPastDate(targetDate, "add habit")) return;
+
     const name = habitNameInput?.value.trim() || "";
     if (!name) return;
     const type = habitTypeSelect?.value === "numeric" ? "numeric" : "binary";
     const target = type === "numeric" ? Math.max(1, Number(habitTargetInput?.value || 10)) : 1;
     const unit = type === "numeric" ? (habitUnitInput?.value.trim() || "units") : "";
-
-    const logs = {};
-    for (let i = 14; i >= 0; i--) {
-      const iso = addDaysIso(REAL_TODAY_ISO, -i);
-      logs[iso] = type === "numeric" ? (i % 2 === 0 ? target : Math.max(1, Math.round(target * 0.6))) : (i % 3 === 0 ? 0 : 1);
-    }
 
     state.habits.push({
       id: `h-${Date.now()}`,
@@ -1593,12 +2136,13 @@
       category: state.categories[0]?.id || "self-care",
       scope: "habit",
       meta: "",
+      daysOfWeek: [],
       type,
       target,
       unit,
       streak: 0,
-      createdAt: addDaysIso(REAL_TODAY_ISO, -14),
-      logs,
+      createdAt: targetDate,
+      logs: {},
     });
 
     recalculateStreaks();
@@ -1650,10 +2194,12 @@
   });
 
   function openReminderModal(dateIso = null) {
+    const targetDate = dateIso || state.selectedDate || getTodayIso();
+    if (!guardNotPastDate(targetDate, "add reminder")) return;
     if (!reminderModal || !reminderForm) return;
     reminderForm.reset();
     if (reminderDateInput) {
-      reminderDateInput.value = dateIso || state.selectedDate;
+      reminderDateInput.value = targetDate;
     }
     reminderModal.hidden = false;
     reminderTitleInput?.focus();
@@ -1667,7 +2213,9 @@
   reminderForm?.addEventListener("submit", (e) => {
     e.preventDefault();
     const title = reminderTitleInput?.value.trim() || "";
-    const date = reminderDateInput?.value || state.selectedDate;
+    const date = reminderDateInput?.value || state.selectedDate || getTodayIso();
+    if (!guardNotPastDate(date, "add reminder on a past date")) return;
+
     const rawTime = reminderTimeInput?.value.trim() || "";
     if (!title) return;
 
@@ -1688,6 +2236,7 @@
   });
 
   function openScheduleModal() {
+    if (!guardNotPastDate(state.selectedDate, "schedule habit")) return;
     if (!scheduleModal || !scheduleForm || !scheduleHabitSelect) return;
     if (state.habits.length === 0) {
       showToast("Add a habit first before scheduling a time slot");
@@ -1716,6 +2265,7 @@
 
   scheduleForm?.addEventListener("submit", (e) => {
     e.preventDefault();
+    if (!guardNotPastDate(state.selectedDate, "add time slot")) return;
     const habitId = scheduleHabitSelect?.value;
     const startVal = scheduleStartInput?.value || "08:00";
     const endVal = scheduleEndInput?.value || "09:00";
@@ -1744,9 +2294,15 @@
   /* ------------------------------------------------------------------------
      Event Listeners for Controls & Navigation
      ------------------------------------------------------------------------ */
-  document.getElementById("openTaskModalBtn")?.addEventListener("click", () => openItemModal({ date: state.selectedDate }));
-  document.getElementById("heroAddTaskBtn")?.addEventListener("click", () => openItemModal({ date: state.selectedDate }));
-  document.getElementById("calAddTaskBtn")?.addEventListener("click", () => openItemModal({ date: state.calendarSelectedDate, scope: "day-only" }));
+  document.getElementById("openTaskModalBtn")?.addEventListener("click", () =>
+    openItemModal({ date: state.selectedDate })
+  );
+  document.getElementById("heroAddTaskBtn")?.addEventListener("click", () =>
+    openItemModal({ date: state.selectedDate })
+  );
+  document.getElementById("calAddTaskBtn")?.addEventListener("click", () =>
+    openItemModal({ date: state.calendarSelectedDate, scope: "day-only" })
+  );
   document.getElementById("closeTaskModalBtn")?.addEventListener("click", closeTaskModal);
   document.getElementById("cancelTaskBtn")?.addEventListener("click", closeTaskModal);
   taskModal?.addEventListener("click", (e) => {
@@ -1767,8 +2323,12 @@
     if (e.target === categoryModal) closeCategoryModal();
   });
 
-  document.getElementById("openReminderModalBtn")?.addEventListener("click", () => openReminderModal(state.selectedDate));
-  document.getElementById("calAddReminderBtn")?.addEventListener("click", () => openReminderModal(state.calendarSelectedDate));
+  document.getElementById("openReminderModalBtn")?.addEventListener("click", () =>
+    openReminderModal(state.selectedDate)
+  );
+  document.getElementById("calAddReminderBtn")?.addEventListener("click", () =>
+    openReminderModal(state.calendarSelectedDate)
+  );
   document.getElementById("closeReminderModalBtn")?.addEventListener("click", closeReminderModal);
   document.getElementById("cancelReminderBtn")?.addEventListener("click", closeReminderModal);
   reminderModal?.addEventListener("click", (e) => {
@@ -1807,8 +2367,9 @@
   });
 
   document.getElementById("jumpTodayBtn")?.addEventListener("click", () => {
-    state.selectedDate = REAL_TODAY_ISO;
-    state.weekAnchorDate = REAL_TODAY_ISO;
+    const todayIso = getTodayIso();
+    state.selectedDate = todayIso;
+    state.weekAnchorDate = todayIso;
     saveState();
     renderAll();
   });
@@ -1843,10 +2404,11 @@
   });
 
   document.getElementById("thisMonthBtn")?.addEventListener("click", () => {
-    const today = parseIsoDate(REAL_TODAY_ISO);
+    const todayIso = getTodayIso();
+    const today = parseIsoDate(todayIso);
     state.calendarYear = today.getFullYear();
     state.calendarMonth = today.getMonth();
-    state.calendarSelectedDate = REAL_TODAY_ISO;
+    state.calendarSelectedDate = todayIso;
     saveState();
     renderCalendar();
   });
